@@ -1,4 +1,5 @@
 const express = require('express');
+const { Worker } = require('worker_threads');
 
 const app = express();
 
@@ -7,11 +8,15 @@ app.get('/non-blocking', (req, res) => {
 });
 
 app.get('/blocking', async (req, res) => {
-    let counter = 0;
-    for (let i = 0; i < 20_000_000_000; i++) {
-        counter++;
-    }
-    res.status(200).send('blocking result is:', counter);
+    const worker= new Worker('./worker.js');
+    
+    worker.on('message', (data) => {
+        return res(200).send('result:', data)
+    });
+
+    worker.on('error', (error) => {
+        return res(200).send('error:', error)
+    });    
 });
 
 
