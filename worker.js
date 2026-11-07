@@ -1,6 +1,11 @@
-module.exports = function() {
+module.exports = function(options) {
+    const { part, threads } = options || {};
+    const itemsPerPart = Math.ceil(20_000_000_000 / threads);
+    const start = part * itemsPerPart;
+    const end = Math.min(start + itemsPerPart, 20_000_000_000);
+
     let counter = 0;
-    for (let i = 0; i < 20_000_000_000; i++) {
+    for (let i = start; i < end; i++) {
         counter++;
     }
 
