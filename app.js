@@ -11,11 +11,11 @@ app.get('/blocking', async (req, res) => {
     const worker= new Worker('./worker.js');
     
     worker.on('message', (data) => {
-        return res(200).send('result:', data)
+        return res.status(200).send(`result: ${data}`)
     });
 
     worker.on('error', (error) => {
-        return res(200).send('error:', error)
+        return res.status(200).send(`error: ${error}`)
     });    
 });
 
