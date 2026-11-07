@@ -1,5 +1,10 @@
 const express = require('express');
+const Piscina = require('piscina');
 const { Worker } = require('worker_threads');
+
+const workerPool = new Piscina({
+  filename: __dirname + '/worker.js'
+});
 
 const app = express();
 
@@ -8,15 +13,9 @@ app.get('/non-blocking', (req, res) => {
 });
 
 app.get('/blocking', async (req, res) => {
-    const worker= new Worker('./worker.js');
-    
-    worker.on('message', (data) => {
-        return res.status(200).send(`result: ${data}`)
-    });
-
-    worker.on('error', (error) => {
-        return res.status(200).send(`error: ${error}`)
-    });    
+  const result = await workerPool.runTask();
+  console.log(result);  // Prints 10   
+  res.status(200).send(result);
 });
 
 
