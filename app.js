@@ -9,6 +9,10 @@ const workerPool = new Piscina({
 
 const app = express();
 
+app.get("/nb", (req, res)=>{
+    res.status(200).send('nb');
+})
+
 app.get('/blocking', async (req, res) => {
   const result = await workerPool.run({ part: 0, threads: 4 });  
   res.status(200).send(result);
