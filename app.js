@@ -20,7 +20,7 @@ app.get("/nb", (req, res)=>{
 
 app.get("/heavy", (req, res)=>{
   let total = 0;
-  for (let i = 0; i < 5_000_000_000; i++) {
+  for (let i = 0; i < 50_000_000; i++) {
     total++;
   }
   res.status(200).send(`result of heavy is: ${total}`);
@@ -33,5 +33,5 @@ app.get('/blocking', async (req, res) => {
 
 
 app.listen(3000, () => {
-    console.log('start listening 3000 port');
+    console.log('start listening 3000 port', process.pid);
 });
