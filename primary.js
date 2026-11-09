@@ -11,7 +11,7 @@ console.log('number of cpus:', cpuCount);
 console.log('primary pid:', process.pid);
 
 cluster.setupPrimary({
-    exec: __dirname + 'index.js'
+    exec: __dirname + '/app.js'
 });
 
 for (let i = 0; i < cpuCount; i++) {
