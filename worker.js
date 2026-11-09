@@ -1,4 +1,4 @@
-module.exports = function(options) {
+export default function(options) {
     const { part, threads } = options || {};
     const itemsPerPart = Math.ceil(200_000_000_000 / threads);
     const start = part * itemsPerPart;
