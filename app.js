@@ -1,3 +1,12 @@
+process.on('uncaughtException', (error) => {
+  console.error('Uncaught exception:', error);
+  process.exit(1);
+});
+
+process.on('uncaughtExceptionMonitor', (error) => {
+  console.error('Uncaught exception (monitor):', error);
+});
+
 import express from 'express';
 import Piscina from 'piscina';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +22,27 @@ const workerPool = new Piscina({
 });
 
 const app = express();
+
+let tasks = [];
+
+app.get("/", (req, res)=>{
+    tasks.push(function() {
+        return req.headers;
+    });
+
+    const hugeArray = new Array(100).fill(req);
+
+    req.user = {
+      id: 1,
+      username: 'uuuserrr',
+      badObject: req,
+      hugeArray
+    }
+
+    setTimeout(() => {
+      res.status(200).send('/');
+    }, 0);
+})
 
 app.get("/nb", (req, res)=>{
     res.status(200).send('nb');
@@ -30,7 +60,6 @@ app.get('/blocking', async (req, res) => {
   const result = await workerPool.run({ part: 0, threads: 4 });  
   res.status(200).send(result);
 });
-
 
 app.listen(3000, () => {
     console.log('start listening 3000 port', process.pid);
