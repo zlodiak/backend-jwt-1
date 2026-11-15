@@ -8,6 +8,7 @@ process.on('uncaughtExceptionMonitor', (error) => {
 });
 
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import Piscina from 'piscina';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -21,9 +22,19 @@ const workerPool = new Piscina({
   concurrentTasks: 4
 });
 
+const limiter = rateLimit({
+  windowMs: 1 * 60 * 1000, // 1 минута
+  max: 5, // Лимит 5 запросов
+  message: 'Слишком много запросов, попробуйте позже.',
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 const app = express();
 
 let tasks = [];
+
+// app.use(limiter);
 
 app.get("/", (req, res)=>{
     tasks.push(function() {
