@@ -1,12 +1,3 @@
-process.on('uncaughtException', (error) => {
-  console.error('Uncaught exception:', error);
-  process.exit(1);
-});
-
-process.on('uncaughtExceptionMonitor', (error) => {
-  console.error('Uncaught exception (monitor):', error);
-});
-
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import Piscina from 'piscina';
@@ -37,6 +28,25 @@ app.set('trust proxy', 'loopback');
 let tasks = [];
 
 // app.use(limiter);
+
+app.use((req, res, next) => {
+  const startTime = Date.now();
+  
+  // Ставим таймер на полное чтение тела запроса (например, при загрузке форм или JSON)
+  const bodyTimer = setTimeout(() => {
+    if (!req.complete) {
+      console.warn(`[Slow POST Alert] Долгая передача тела от IP: ${req.ip} на роут ${req.originalUrl}`);
+      req.destroy();
+    }
+  }, 10000); // 10 секунд на передачу тела
+
+  // Очищаем таймер, когда запрос прочитан или закрыт
+  req.on('end', () => clearTimeout(bodyTimer));
+  req.on('close', () => clearTimeout(bodyTimer));
+
+  next();
+});
+
 
 app.get("/", (req, res)=>{
     tasks.push(function() {
@@ -74,6 +84,9 @@ app.get('/blocking', async (req, res) => {
   const result = await workerPool.run({ part: 0, threads: 4 });  
   res.status(200).send(result);
 });
+
+
+
 
 const PORT = 3000;
 const HOST = '127.0.0.2';
