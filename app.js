@@ -32,6 +32,8 @@ const limiter = rateLimit({
 
 const app = express();
 
+app.set('trust proxy', 'loopback');
+
 let tasks = [];
 
 // app.use(limiter);
@@ -56,7 +58,8 @@ app.get("/", (req, res)=>{
 })
 
 app.get("/nb", (req, res)=>{
-    res.status(200).send('nb');
+    console.log('node touch');
+    res.status(200).send('nb ok');
 })
 
 app.get("/heavy", (req, res)=>{
@@ -72,6 +75,9 @@ app.get('/blocking', async (req, res) => {
   res.status(200).send(result);
 });
 
-app.listen(3000, () => {
-    console.log('start listening 3000 port', process.pid);
+const PORT = 3000;
+const HOST = '127.0.0.2';
+
+app.listen(PORT, HOST, () => {
+  console.log(`Express слушает только ${HOST}:${PORT}`);
 });
