@@ -27,7 +27,10 @@ app.set('trust proxy', 'loopback');
 
 let tasks = [];
 
-// app.use(limiter);
+app.use(limiter);
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 app.use((req, res, next) => {
   const startTime = Date.now();
@@ -47,6 +50,11 @@ app.use((req, res, next) => {
   next();
 });
 
+
+app.post("/login", (req, res)=>{
+  console.log('login', req.body.login);
+  console.log('password', req.body.password);
+});
 
 app.get("/", (req, res)=>{
     tasks.push(function() {
