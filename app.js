@@ -1,8 +1,12 @@
+import dotenv from 'dotenv';
+dotenv.config({ path: '.env' });
+
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import Piscina from 'piscina';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import jwt from 'jsonwebtoken';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -32,6 +36,22 @@ app.use(limiter);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+
+const allowedOrigin = '*';
+
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
+
+  next();
+});
+
 app.use((req, res, next) => {
   const startTime = Date.now();
   
@@ -54,6 +74,22 @@ app.use((req, res, next) => {
 app.post("/login", (req, res)=>{
   console.log('login', req.body.login);
   console.log('password', req.body.password);
+
+  if (req.body.login === '1' && req.body.password === '2') {
+    console.log('authorized!')
+
+    const payload = {
+      userId: 'user.id',
+      role: 'user.role',
+    };
+
+    const token = jwt.sign(payload, process.env.SECRET_KEY, { expiresIn: '1h' });
+
+    res.status(200).type('json').send({ token: token });
+  } else {
+    console.log('NOT authorized!')
+    res.status(404).send('auth NOT ok');
+  }
 });
 
 app.get("/", (req, res)=>{
@@ -92,6 +128,36 @@ app.get('/blocking', async (req, res) => {
   const result = await workerPool.run({ part: 0, threads: 4 });  
   res.status(200).send(result);
 });
+
+app.use((req, res, next) => {
+  const authHeader = req.headers.authorization;
+  
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ message: 'Токен не предоставлен или неверный формат' });
+  }
+
+  const token = authHeader.slice(7);
+  console.log('token---', token);
+
+  if (!token) {
+    return res.status(401).json({ message: 'Некорректный формат токена' });
+  }
+
+  try {
+    const decoded = jwt.verify(token, process.env.SECRET_KEY);
+    console.log('decoded', decoded);      
+    next();
+  } catch(e) {
+    res.status(401).type('json').send({ message: 'no access' });
+  }
+
+
+
+});
+
+  app.get('/area1', (req, res) => {
+    res.status(200).type('json').send({ message: 'area1 page is confidential' });
+  });
 
 
 
