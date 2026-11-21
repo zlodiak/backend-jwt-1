@@ -2,47 +2,28 @@ import dotenv from 'dotenv';
 dotenv.config({ path: '.env' });
 
 import express from 'express';
-import rateLimit from 'express-rate-limit';
-import Piscina from 'piscina';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
 import jwt from 'jsonwebtoken';
 import Redis from 'ioredis';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
+const PORT = 3000;
 const redis = new Redis();
-
-const workerPool = new Piscina({
-  filename: join(__dirname, 'worker.js'),
-  threads: 4,
-  concurrentTasks: 4
-});
-
-const limiter = rateLimit({
-  windowMs: 1 * 60 * 1000, // 1 минута
-  max: 500, // Лимит 5 запросов
-  message: 'Слишком много запросов, попробуйте позже.',
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-
 const app = express();
 
-app.set('trust proxy', 'loopback');
-
-let tasks = [];
-
-app.use(limiter);
-
 app.use(express.json());
-
 app.use(express.urlencoded({ extended: true }));
+
+app.get('/admin/clear-redis', (req, res) {
+  redis.flushall()
+    .then(() => {
+      res.status(200).json({ message: 'Redis полностью очищен' });
+    })
+    .catch((e) => {
+      res.status(500).json({ error: e.message });
+    });
+});
 
 
 app.use((req, res, next) => {
-  const origin = req.headers.origin;
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -55,24 +36,23 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use((req, res, next) => {
-  const startTime = Date.now();
-  
-  // Ставим таймер на полное чтение тела запроса (например, при загрузке форм или JSON)
-  const bodyTimer = setTimeout(() => {
-    if (!req.complete) {
-      console.warn(`[Slow POST Alert] Долгая передача тела от IP: ${req.ip} на роут ${req.originalUrl}`);
-      req.destroy();
+app.get("/", (req, res)=>{
+  return res.status(200).json({ message: 'всем привет' });
+})
+
+app.get('/debug/redis', async (req, res) => {
+  try {
+    const keys = await redis.keys('*');
+    const dump = {};
+    for (const key of keys) {
+      const value = await redis.get(key);
+      dump[key] = value;
     }
-  }, 10000); // 10 секунд на передачу тела
-
-  // Очищаем таймер, когда запрос прочитан или закрыт
-  req.on('end', () => clearTimeout(bodyTimer));
-  req.on('close', () => clearTimeout(bodyTimer));
-
-  next();
+    res.json(dump);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
 });
-
 
 app.post("/login", (req, res) => {
   if (req.body.login === '1' && req.body.password === '2') {
@@ -91,7 +71,7 @@ app.post("/login", (req, res) => {
   }
 });
 
-app.post("/refresh-token", (req, res) => {
+app.post("/refresh-token", async (req, res) => {
   try {
     const refreshToken_ = req.body.refreshToken;
     console.log('refreshToken_', refreshToken_);
@@ -101,7 +81,9 @@ app.post("/refresh-token", (req, res) => {
     }
 
     // Проверяем наличие в Redis
-    const storedUserId = redis.get(refreshToken_);
+    const storedUserId = await redis.get(refreshToken_);
+    console.log('storedUserId:', storedUserId);  // ← добавь это
+
     if (!storedUserId) {
       return res.status(401).json({ message: 'Refresh токен недействителен' });
     }
@@ -113,7 +95,7 @@ app.post("/refresh-token", (req, res) => {
     }
 
     // Удаляем старый токен — один раз использовать
-    redis.del(refreshToken_);
+    await redis.del(refreshToken_);
 
     const payload = { id: decodedRefresh.id, role: decodedRefresh.role };
     const { accessToken, refreshToken } = generateTokens(payload);  
@@ -125,43 +107,6 @@ app.post("/refresh-token", (req, res) => {
   } catch(e) {
     return res.status(403).json({ message: 'Невалидный или истёкший refresh токен' });
   }
-});
-
-app.get("/", (req, res)=>{
-    tasks.push(function() {
-        return req.headers;
-    });
-
-    const hugeArray = new Array(100).fill(req);
-
-    req.user = {
-      id: 1,
-      username: 'uuuserrr',
-      badObject: req,
-      hugeArray
-    }
-
-    setTimeout(() => {
-      res.status(200).send('/');
-    }, 0);
-})
-
-app.get("/nb", (req, res)=>{
-    console.log('node touch');
-    res.status(200).send('nb ok');
-})
-
-app.get("/heavy", (req, res)=>{
-  let total = 0;
-  for (let i = 0; i < 50_000_000; i++) {
-    total++;
-  }
-  res.status(200).send(`result of heavy is: ${total}`);
-})
-
-app.get('/blocking', async (req, res) => {
-  const result = await workerPool.run({ part: 0, threads: 4 });  
-  res.status(200).send(result);
 });
 
 app.use((req, res, next) => {
@@ -190,10 +135,6 @@ app.use((req, res, next) => {
 app.get('/area1', (req, res) => {
   res.status(200).type('json').send({ message: 'area1 page is confidential' });
 });
-
-
-const PORT = 3000;
-const HOST = '127.0.0.2';
 
 app.listen(PORT, () => {
   console.log(`Express слушает только :${PORT}`);
