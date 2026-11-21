@@ -7,9 +7,12 @@ import Piscina from 'piscina';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import jwt from 'jsonwebtoken';
+import Redis from 'ioredis';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+
+const redis = new Redis();
 
 const workerPool = new Piscina({
   filename: join(__dirname, 'worker.js'),
@@ -71,29 +74,52 @@ app.use((req, res, next) => {
 });
 
 
-app.post("/login", (req, res)=>{
+app.post("/login", (req, res) => {
   if (req.body.login === '1' && req.body.password === '2') {
     const { accessToken, refreshToken } = generateTokens({
       userId: 'user.id',
       role: 'user.role',
     });
+    
+    // Сохраняем refreshToken в Redis с TTL = 7 дней
+    redis.set(refreshToken, 'user.id', 'EX', 7 * 24 * 60 * 60);
+    
     res.status(200).type('json').send({ accessToken, refreshToken });
   } else {
+    console.log('auth NOT ok')
     res.status(404).send('auth NOT ok');
   }
 });
 
-app.post("/refresh-token", (req, res)=>{
+app.post("/refresh-token", (req, res) => {
   try {
     const refreshToken_ = req.body.refreshToken;
+    console.log('refreshToken_', refreshToken_);
 
     if (!refreshToken_) {
       return res.status(401).json({ message: 'Refresh токен отсутствует' });
     }
 
-    const decodedAccessToken = jwt.verify(refreshToken, SECRET_REFRESH);
-    const payload = { id: decodedAccessToken.id, role: decodedAccessToken.role };
+    // Проверяем наличие в Redis
+    const storedUserId = redis.get(refreshToken_);
+    if (!storedUserId) {
+      return res.status(401).json({ message: 'Refresh токен недействителен' });
+    }
+
+    const decodedRefresh = jwt.verify(refreshToken_, process.env.SECRET_REFRESH);
+
+    if (decodedRefresh.exp && decodedRefresh.exp < Math.floor(Date.now() / 1000)) {
+      return res.status(401).json({ message: 'Время жизни refresh токена истекло' });
+    }
+
+    // Удаляем старый токен — один раз использовать
+    redis.del(refreshToken_);
+
+    const payload = { id: decodedRefresh.id, role: decodedRefresh.role };
     const { accessToken, refreshToken } = generateTokens(payload);  
+
+    // Сохраняем новый токен
+    redis.set(refreshToken, decodedRefresh.id, 'EX', 7 * 24 * 60 * 60);
 
     return res.json({ accessToken, refreshToken });    
   } catch(e) {
@@ -149,9 +175,15 @@ app.use((req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.SECRET_ACCESS);
+    
+    if (decoded.exp && decoded.exp < Math.floor(Date.now() / 1000)) {
+      return res.status(401).json({ message: 'Время жизни accessToken истекло' });
+    }
+    
     next();
   } catch(e) {
-    res.status(401).type('json').send({ message: 'no access' });
+    console.log(e)
+    res.status(401).type('json').send({ message: 'no access ' + e });
   }
 });
 
