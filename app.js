@@ -19,7 +19,7 @@ const workerPool = new Piscina({
 
 const limiter = rateLimit({
   windowMs: 1 * 60 * 1000, // 1 минута
-  max: 5, // Лимит 5 запросов
+  max: 500, // Лимит 5 запросов
   message: 'Слишком много запросов, попробуйте позже.',
   standardHeaders: true,
   legacyHeaders: false,
@@ -34,13 +34,13 @@ let tasks = [];
 app.use(limiter);
 
 app.use(express.json());
+
 app.use(express.urlencoded({ extended: true }));
 
 
-const allowedOrigin = '*';
-
 app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+  const origin = req.headers.origin;
+  res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -72,23 +72,32 @@ app.use((req, res, next) => {
 
 
 app.post("/login", (req, res)=>{
-  console.log('login', req.body.login);
-  console.log('password', req.body.password);
-
   if (req.body.login === '1' && req.body.password === '2') {
-    console.log('authorized!')
-
-    const payload = {
+    const { accessToken, refreshToken } = generateTokens({
       userId: 'user.id',
       role: 'user.role',
-    };
-
-    const token = jwt.sign(payload, process.env.SECRET_KEY, { expiresIn: '1h' });
-
-    res.status(200).type('json').send({ token: token });
+    });
+    res.status(200).type('json').send({ accessToken, refreshToken });
   } else {
-    console.log('NOT authorized!')
     res.status(404).send('auth NOT ok');
+  }
+});
+
+app.post("/refresh-token", (req, res)=>{
+  try {
+    const refreshToken_ = req.body.refreshToken;
+
+    if (!refreshToken_) {
+      return res.status(401).json({ message: 'Refresh токен отсутствует' });
+    }
+
+    const decodedAccessToken = jwt.verify(refreshToken, SECRET_REFRESH);
+    const payload = { id: decodedAccessToken.id, role: decodedAccessToken.role };
+    const { accessToken, refreshToken } = generateTokens(payload);  
+
+    return res.json({ accessToken, refreshToken });    
+  } catch(e) {
+    return res.status(403).json({ message: 'Невалидный или истёкший refresh токен' });
   }
 });
 
@@ -137,34 +146,29 @@ app.use((req, res, next) => {
   }
 
   const token = authHeader.slice(7);
-  console.log('token---', token);
-
-  if (!token) {
-    return res.status(401).json({ message: 'Некорректный формат токена' });
-  }
 
   try {
-    const decoded = jwt.verify(token, process.env.SECRET_KEY);
-    console.log('decoded', decoded);      
+    const decoded = jwt.verify(token, process.env.SECRET_ACCESS);
     next();
   } catch(e) {
     res.status(401).type('json').send({ message: 'no access' });
   }
-
-
-
 });
 
-  app.get('/area1', (req, res) => {
-    res.status(200).type('json').send({ message: 'area1 page is confidential' });
-  });
-
-
+app.get('/area1', (req, res) => {
+  res.status(200).type('json').send({ message: 'area1 page is confidential' });
+});
 
 
 const PORT = 3000;
 const HOST = '127.0.0.2';
 
-app.listen(PORT, HOST, () => {
-  console.log(`Express слушает только ${HOST}:${PORT}`);
+app.listen(PORT, () => {
+  console.log(`Express слушает только :${PORT}`);
 });
+
+function generateTokens(payload) {
+  const accessToken = jwt.sign(payload, process.env.SECRET_ACCESS, { expiresIn: '1h' });
+  const refreshToken = jwt.sign(payload, process.env.SECRET_REFRESH, { expiresIn: '7d' });
+  return { accessToken, refreshToken };
+}
