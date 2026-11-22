@@ -12,7 +12,7 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-app.get('/admin/clear-redis', (req, res) {
+app.get('/admin/clear-redis', (req, res) => {
   redis.flushall()
     .then(() => {
       res.status(200).json({ message: 'Redis полностью очищен' });
