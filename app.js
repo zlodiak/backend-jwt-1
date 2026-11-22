@@ -13,7 +13,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 const user = {
-  userId: 1,
+  userId: '1',
   role:'admin'
 }
 
@@ -92,19 +92,20 @@ app.post("/refresh-token", async (req, res) => {
     }
 
     const decodedRefresh = jwt.verify(refreshToken_, process.env.SECRET_REFRESH);
+    console.log('____decodedRefresh: ', decodedRefresh);
 
     if (decodedRefresh.exp && decodedRefresh.exp < Math.floor(Date.now() / 1000)) {
       return res.status(401).json({ message: 'Время жизни refresh токена истекло' });
     }
 
-    // Удаляем старый токен — один раз использовать
     await redis.del(refreshToken_);
 
-    const payload = { id: decodedRefresh.id, role: decodedRefresh.role };
-    const { accessToken, refreshToken } = generateTokens(payload);  
+    const user = { userId: decodedRefresh.userId, role: decodedRefresh.role };
+    const { accessToken, refreshToken } = generateTokens(user);  
+    console.log('__---__gen pair:', accessToken);
+    console.log('__---__gen pair:', refreshToken);
 
-    // Сохраняем новый токен
-    redis.set(refreshToken, decodedRefresh.id, 'EX', 7 * 24 * 60 * 60);
+    redis.set(refreshToken, decodedRefresh.userId, 'EX', 7 * 24 * 60 * 60);
 
     return res.json({ accessToken, refreshToken });    
   } catch(e) {
@@ -128,33 +129,33 @@ app.use((req, res, next) => {
   }
 
   console.log('-=-=-=-')
+  next();
 
-  try {
-    const decoded = jwt.verify(token, process.env.SECRET_ACCESS);
+  // try {
+  //   const decodedAccessToken = jwt.verify(token, process.env.SECRET_ACCESS);
 
-    console.log('===decoded===', decoded);
+  //   console.log('===decodedAccessToken===', decodedAccessToken);
     
-    if (decoded.exp && decoded.exp < Math.floor(Date.now() / 1000)) {
-      return res.status(401).json({ message: 'Время жизни accessToken истекло' });
-    }
+  //   if (decodedAccessToken.exp && decodedAccessToken.exp < Math.floor(Date.now() / 1000)) {
+  //     return res.status(401).json({ message: 'Время жизни accessToken истекло' });
+  //   }
     
-    next();
-  } catch(e) {
-    console.log(e)
-    res.status(401).type('json').send({ message: 'no access ' + e });
-  }
+  //   next();
+  // } catch(e) {
+  //   res.status(401).type('json').send({ message: 'no access ' + e });
+  // }
 });
 
 app.get('/area1', (req, res) => {
-  res.status(200).type('json').send({ message: 'area1 page is confidential' });
+  res.status(200).type('json').send({ message: 'area1 page is available' });
 });
 
 app.listen(PORT, () => {
   console.log(`Express слушает только :${PORT}`);
 });
 
-function generateTokens(payload) {
-  const accessToken = jwt.sign(payload, process.env.SECRET_ACCESS, { expiresIn: '1h' });
-  const refreshToken = jwt.sign(payload, process.env.SECRET_REFRESH, { expiresIn: '7d' });
+function generateTokens(user) {
+  const accessToken = jwt.sign(user, process.env.SECRET_ACCESS, { expiresIn: '1h' });
+  const refreshToken = jwt.sign(user, process.env.SECRET_REFRESH, { expiresIn: '7d' });
   return { accessToken, refreshToken };
 }
