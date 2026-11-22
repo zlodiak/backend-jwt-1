@@ -12,6 +12,11 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+const user = {
+  userId: 1,
+  role:'admin'
+}
+
 app.get('/admin/clear-redis', (req, res) => {
   redis.flushall()
     .then(() => {
@@ -56,13 +61,11 @@ app.get('/debug/redis', async (req, res) => {
 
 app.post("/login", (req, res) => {
   if (req.body.login === '1' && req.body.password === '2') {
-    const { accessToken, refreshToken } = generateTokens({
-      userId: 'user.id',
-      role: 'user.role',
-    });
-    
-    // Сохраняем refreshToken в Redis с TTL = 7 дней
-    redis.set(refreshToken, 'user.id', 'EX', 7 * 24 * 60 * 60);
+    const { accessToken, refreshToken } = generateTokens(user);
+    console.log('tokens are generated:');
+    console.log('accessToken:', accessToken);
+    console.log('refreshToken:', refreshToken);
+    redis.set(refreshToken, user.userId, 'EX', 7 * 24 * 60 * 60);
     
     res.status(200).type('json').send({ accessToken, refreshToken });
   } else {
@@ -117,9 +120,19 @@ app.use((req, res, next) => {
   }
 
   const token = authHeader.slice(7);
+  console.log('===token===', token);
+
+  if (!token || token === 'undefined') {
+    console.log('-----------token is undefuned');
+    return res.status(401).json({ message: 'Отсутствует accessToken' });
+  }
+
+  console.log('-=-=-=-')
 
   try {
     const decoded = jwt.verify(token, process.env.SECRET_ACCESS);
+
+    console.log('===decoded===', decoded);
     
     if (decoded.exp && decoded.exp < Math.floor(Date.now() / 1000)) {
       return res.status(401).json({ message: 'Время жизни accessToken истекло' });
