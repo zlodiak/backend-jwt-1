@@ -63,7 +63,7 @@ app.post("/login", (req, res) => {
   console.log('user', user);
   if (req.body.login === '1' && req.body.password === '2') {
     const { accessToken, refreshToken } = generateTokens(user);
-    redis.set(refreshToken, user.userId, 'EX', 7 * 24 * 60 * 60);
+    redis.set("refresh_tokens:" + refreshToken, refreshToken, 'EX', 7 * 24 * 60 * 60);
     res.status(200).type('json').send({ accessToken, refreshToken });
   } else {
     res.status(404).send('auth NOT ok');
@@ -77,9 +77,15 @@ app.post("/refresh-token", async (req, res) => {
       return res.status(401).json({ message: 'Refresh токен отсутствует' });
     }
 
-    const storedUserId = await redis.get(refreshToken_);
-    if (!storedUserId) {
+    // Получаем токен из белого списка в Redis
+    const storedToken = await redis.get("refresh_tokens:" + refreshToken_);
+    if (!storedToken) {
       return res.status(401).json({ message: 'Refresh токен недействителен' });
+    }
+
+    // Сравниваем полученный токен с хранимым в Redis
+    if (storedToken !== refreshToken_) {
+      return res.status(403).json({ message: 'Refresh токен уже был использован' });
     }
 
     const decodedRefresh = jwt.verify(refreshToken_, process.env.SECRET_REFRESH);
@@ -87,12 +93,12 @@ app.post("/refresh-token", async (req, res) => {
       return res.status(401).json({ message: 'Время жизни refresh токена истекло' });
     }
 
-    await redis.del(refreshToken_);
-
     const user = { userId: decodedRefresh.userId, role: decodedRefresh.role };
-    const { accessToken, refreshToken } = generateTokens(user);  
+    const { accessToken, refreshToken } = generateTokens(user);
 
-    redis.set(refreshToken, decodedRefresh.userId, 'EX', 7 * 24 * 60 * 60);
+    // Удаляем старый токен из белого списка и добавляем новый
+    await redis.del("refresh_tokens:" + refreshToken_);
+    await redis.set("refresh_tokens:" + refreshToken, refreshToken, 'EX', 7 * 24 * 60 * 60);
 
     return res.json({ accessToken, refreshToken });    
   } catch(e) {
