@@ -2,12 +2,14 @@ import dotenv from 'dotenv';
 dotenv.config({ path: '.env' });
 
 import express from 'express';
+import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
 
 const PORT = 3000;
 const app = express();
 
 app.use(express.json());
+app.use(cookieParser());
 app.use(express.urlencoded({ extended: true }));
 
 const user = {
@@ -53,7 +55,8 @@ app.post("/login", (req, res) => {
 
 app.post("/refresh-token", async (req, res) => {
   try {
-    const refreshToken_ = req.body.refreshToken;
+    const refreshToken_ = req.cookies.refreshToken;
+    console.log('refreshToken_', refreshToken_);
     if (!refreshToken_) {
       return res.status(401).json({ message: 'Refresh токен отсутствует' });
     }
@@ -66,7 +69,14 @@ app.post("/refresh-token", async (req, res) => {
     const user = { userId: decodedRefresh.userId, role: decodedRefresh.role };
     const { accessToken, refreshToken } = generateTokens(user);
 
-    return res.json({ accessToken, refreshToken });    
+    return res
+      .cookie('refreshToken', refreshToken, {
+        httpOnly: true,
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+        sameSite: process.env.SAME_SITE
+      })    
+      .status(200)    
+      .json({ accessToken });    
   } catch(e) {
     return res.status(403).json({ message: 'Невалидный или истёкший refresh токен' });
   }
