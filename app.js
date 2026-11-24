@@ -75,7 +75,7 @@ app.post("/refresh-token", async (req, res) => {
 app.use((req, res, next) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ message: 'Токен не предоставлен или неверный формат' });
+    return res.status(401).json({ message: 'Заголовок Authorization не предоставлен или неверный формат' });
   }
 
   const token = authHeader.slice(7);
@@ -95,7 +95,7 @@ app.use((req, res, next) => {
     
     next();
   } catch(e) {
-    res.status(401).type('json').send({ message: 'no access ' + e });
+    res.status(401).type('json').send({ message: 'no access because fake accessToken' + e });
   }
 });
 
