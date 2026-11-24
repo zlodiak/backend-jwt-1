@@ -41,7 +41,7 @@ app.post("/login", (req, res) => {
       .cookie('refreshToken', refreshToken, {
         httpOnly: true,
         maxAge: 7 * 24 * 60 * 60 * 1000,
-        sameSite: 'none'
+        sameSite: process.env.SAME_SITE
       })    
       .status(200)
       .type('json')
