@@ -42,6 +42,32 @@ app.get("/", (req, res)=>{
   return res.status(200).json({ message: 'всем привет' });
 })
 
+app.get("/auth/me", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    const body = req.body || {};
+    const token = body.accessToken || (authHeader && authHeader.startsWith("Bearer ") ? authHeader.slice(7) : null);
+
+    if (!token) {
+      return res.status(401).json({ message: "Отсутствует accessToken" });
+    }
+
+    const decoded = jwt.verify(token, process.env.SECRET_ACCESS);
+    if (decoded.exp && decoded.exp < Math.floor(Date.now() / 1000)) {
+      return res.status(401).json({ message: "Время жизни accessToken истекло" });
+    }
+
+    const user = await User.findById(decoded.userId);
+    if (!user) {
+      return res.status(404).json({ message: "Пользователь не найден" });
+    }
+
+    res.status(200).json({ login: user.login, role: user.role });
+  } catch (e) {
+    res.status(401).json({ message: "Невалидный или истёкший accessToken" + e.message + e.name });
+  }
+});
+
 app.post("/login", async (req, res) => {
   try {
     const { login, password } = req.body;
@@ -69,7 +95,13 @@ app.post("/login", async (req, res) => {
       })
       .status(200)
       .type('json')
-      .send({ accessToken });
+      .send({
+        accessToken,
+        user: {
+          login: user.login,
+          role: user.role
+        }
+      });
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'Ошибка сервера' });
