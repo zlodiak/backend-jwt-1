@@ -4,6 +4,7 @@ dotenv.config({ path: '.env' });
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
 
 const PORT = 3000;
 const app = express();
@@ -116,6 +117,22 @@ app.get('/area1', (req, res) => {
 app.listen(PORT, () => {
   console.log(`Express слушает только :${PORT}`);
 });
+
+async function startServer() {
+  try {
+    await mongoose.connect(process.env.MONGO_URI);
+    console.log('Подключено к MongoDB');
+
+    app.listen(PORT, () => {
+      console.log(`Сервер запущен на порту ${process.env.MONGO_PORT}`);
+    });
+  } catch (err) {
+    console.error('Ошибка подключения к MongoDB:', err);
+    process.exit(1);
+  }
+}
+
+startServer();
 
 function generateTokens(user) {
   const accessToken = jwt.sign(user, process.env.SECRET_ACCESS, { expiresIn: '1h' });
