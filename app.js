@@ -5,6 +5,7 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
+import bcrypt from 'bcrypt';
 
 const PORT = 3000;
 const app = express();
@@ -13,10 +14,15 @@ app.use(express.json());
 app.use(cookieParser());
 app.use(express.urlencoded({ extended: true }));
 
-const user = {
-  userId: '1',
-  role:'admin'
-}
+const SALT_ROUNDS = 12;
+
+const UserSchema = new mongoose.Schema({
+  login: { type: String, required: true, unique: true },
+  passwordHash: { type: String, required: true },
+  role: { type: String, required: true }
+});
+
+const User = mongoose.model('User', UserSchema);
 
 
 app.use((req, res, next) => {
@@ -36,21 +42,37 @@ app.get("/", (req, res)=>{
   return res.status(200).json({ message: 'всем привет' });
 })
 
-app.post("/login", (req, res) => {
-  console.log('user', user);
-  if (req.body.login === '1' && req.body.password === '2') {
-    const { accessToken, refreshToken } = generateTokens(user);
+app.post("/login", async (req, res) => {
+  try {
+    const { login, password } = req.body;
+
+    const user = await User.findOne({ login });
+    if (!user) {
+      return res.status(401).json({ message: 'Неверный логин или пароль' });
+    }
+
+    const isMatch = await bcrypt.compare(password, user.passwordHash);
+    if (!isMatch) {
+      return res.status(401).json({ message: 'Неверный логин или пароль' });
+    }
+
+    const { accessToken, refreshToken } = generateTokens({
+      userId: user._id.toString(),
+      role: user.role
+    });
+
     res
       .cookie('refreshToken', refreshToken, {
         httpOnly: true,
         maxAge: 7 * 24 * 60 * 60 * 1000,
         sameSite: process.env.SAME_SITE
-      })    
+      })
       .status(200)
       .type('json')
       .send({ accessToken });
-  } else {
-    res.status(404).send('auth NOT ok');
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Ошибка сервера' });
   }
 });
 
@@ -100,9 +122,7 @@ app.use((req, res, next) => {
       return res.status(401).json({ message: 'Время жизни accessToken истекло' });
     }
 
-    if (!decodedAccessToken.userId === user.userId || !decodedAccessToken.role === user.role) {
-      return res.status(401).json({ message: 'не верный токен' });
-    }
+    req.user = decodedAccessToken;
     
     next();
   } catch(e) {
