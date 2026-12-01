@@ -137,6 +137,17 @@ app.post("/refresh-token", async (req, res) => {
   }
 });
 
+app.post("/logout", async (req, res) => {
+  res
+    .clearCookie('refreshToken', {
+      httpOnly: true,
+      sameSite: process.env.SAME_SITE,
+      path: '/'
+    })
+    .status(200)
+    .json({ message: 'Logged out' });
+});
+
 app.use((req, res, next) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
